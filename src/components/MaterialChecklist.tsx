@@ -274,6 +274,11 @@ export const MaterialChecklist: React.FC<MaterialChecklistProps> = ({
                           ({item.supportCount} {lang === 'es' ? 'apoyo interno' : 'support'})
                         </span>
                       )}
+                      {(item.decorativeCount ?? 0) > 0 && (
+                        <span className="text-amber-300">
+                          (✨ {item.decorativeCount} {lang === 'es' ? 'decorado sugerido' : 'suggested decor'})
+                        </span>
+                      )}
                     </div>
                   </div>
                 </button>

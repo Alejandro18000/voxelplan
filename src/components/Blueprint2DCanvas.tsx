@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Layers, Compass, AlertCircle } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Layers, Compass, AlertCircle, Ruler } from 'lucide-react';
 import { BLOCK_MAP } from '../data/blocks';
 import type { BlockAtlasResult } from '../engine/textureAtlas';
 import type { Language, SliceAxis, VoxelGridSerialized, WorldOrigin } from '../types/project';
@@ -15,11 +15,13 @@ interface Blueprint2DCanvasProps {
   lang: Language;
 }
 
-interface ContinuousRun {
+interface RowSegment {
   startCol: number;
   length: number;
-  blockId: string;
+  blockId: string | null; // null = hueco de aire medido entre bloques
 }
+
+const RULER_MARGIN = 26;
 
 export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
   grid,
@@ -34,11 +36,10 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [selectedCell, setSelectedCell] = useState<{ u: number; v: number } | null>(null);
+  const [measureMode, setMeasureMode] = useState(false);
+  const [measureA, setMeasureA] = useState<{ u: number; v: number } | null>(null);
+  const [measureB, setMeasureB] = useState<{ u: number; v: number } | null>(null);
 
-  // Dimensiones 2D según eje de corte:
-  // - Eje Y (horizontal): U = X (oeste->este), V = Z (norte->sur)
-  // - Eje Z (rebanada frontal): U = X, V = Y invertida (arriba->abajo)
-  // - Eje X (rebanada lateral): U = Z, V = Y invertida
   const cols = sliceAxis === 'x' ? grid.sizeZ : grid.sizeX;
   const rows = sliceAxis === 'y' ? grid.sizeZ : grid.sizeY;
 
@@ -51,34 +52,42 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
     return [slice, grid.sizeY - 1 - v, u];
   };
 
-  // Contador automático de tramos continuos estilo Plotz para la fila seleccionada
-  const selectedRowRuns = useMemo((): ContinuousRun[] => {
+  // Tramos continuos de la fila seleccionada INCLUYENDO huecos exactos de aire entre bloques
+  const selectedRowSegments = useMemo((): RowSegment[] => {
     if (!selectedCell || selectedCell.v < 0 || selectedCell.v >= rows) return [];
-    const runs: ContinuousRun[] = [];
-    let curBlockId = '';
+    const raw: RowSegment[] = [];
+    let curBlockId: string | null = null;
     let curStart = 0;
     let curLen = 0;
 
     for (let u = 0; u < cols; u++) {
       const [x, y, z] = mapUVToXYZ(u, selectedCell.v, currentSlice);
       const val = grid.data[lin(x, y, z)];
-      const blockId = val > 0 ? grid.palette[val - 1] : '';
+      const blockId = val > 0 ? grid.palette[val - 1] : null;
 
-      if (blockId === curBlockId) {
+      if (u === 0) {
+        curBlockId = blockId;
+        curStart = 0;
+        curLen = 1;
+      } else if (blockId === curBlockId) {
         curLen++;
       } else {
-        if (curBlockId && curLen > 0) {
-          runs.push({ startCol: curStart, length: curLen, blockId: curBlockId });
-        }
+        raw.push({ startCol: curStart, length: curLen, blockId: curBlockId });
         curBlockId = blockId;
         curStart = u;
         curLen = 1;
       }
     }
-    if (curBlockId && curLen > 0) {
-      runs.push({ startCol: curStart, length: curLen, blockId: curBlockId });
+    if (curLen > 0) {
+      raw.push({ startCol: curStart, length: curLen, blockId: curBlockId });
     }
-    return runs;
+
+    // Recortar aire exterior sobrante antes del primer bloque y después del último, pero CONSERVAR huecos internos
+    const firstNonAir = raw.findIndex((s) => s.blockId !== null);
+    if (firstNonAir === -1) return [];
+    let lastNonAir = raw.length - 1;
+    while (lastNonAir >= 0 && raw[lastNonAir].blockId === null) lastNonAir--;
+    return raw.slice(firstNonAir, lastNonAir + 1);
   }, [grid, sliceAxis, currentSlice, selectedCell, cols, rows]);
 
   const floatingInThisSlice = useMemo(() => {
@@ -93,43 +102,57 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
     return count;
   }, [grid, sliceAxis, currentSlice, cols, rows]);
 
-  const baseCellPx = Math.max(10, Math.min(28, Math.floor(540 / Math.max(cols, rows))));
+  const baseCellPx = Math.max(10, Math.min(28, Math.floor(520 / Math.max(cols, rows))));
   const cellPx = Math.max(8, Math.round(baseCellPx * zoom));
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.width = cols * cellPx + 1;
-    canvas.height = rows * cellPx + 1;
+
+    const gridW = cols * cellPx;
+    const gridH = rows * cellPx;
+    canvas.width = RULER_MARGIN + gridW + 2;
+    canvas.height = RULER_MARGIN + gridH + 2;
+
     const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
 
-    ctx.fillStyle = '#0b1120';
+    // Fondo de las reglas superior e izquierda
+    ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Fondo del área de plano con tablero sutil milimetrado para contar espacios vacíos
+    ctx.fillStyle = '#080e1c';
+    ctx.fillRect(RULER_MARGIN, RULER_MARGIN, gridW, gridH);
 
     for (let v = 0; v < rows; v++) {
       for (let u = 0; u < cols; u++) {
-        const px = u * cellPx;
-        const py = v * cellPx;
+        const px = RULER_MARGIN + u * cellPx;
+        const py = RULER_MARGIN + v * cellPx;
         const [x, y, z] = mapUVToXYZ(u, v, currentSlice);
         const linearIdx = lin(x, y, z);
         const val = grid.data[linearIdx];
 
-        // 1. Capa fantasma inferior (Y-1 o slice-1) atenuada al 30% para saber dónde apoyar el bloque
-        if (val === 0 && showGhostBelow && currentSlice > 0) {
-          const [gx, gy, gz] = mapUVToXYZ(u, v, currentSlice - 1);
-          const ghostVal = grid.data[lin(gx, gy, gz)];
-          if (ghostVal > 0) {
-            const gBlockId = grid.palette[ghostVal - 1];
-            const gDef = BLOCK_MAP.get(gBlockId);
-            const [gr, gg, gb] = gDef ? gDef.sideRgb : [148, 163, 184];
-            ctx.fillStyle = `rgba(${gr},${gg},${gb},0.28)`;
-            ctx.fillRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
+        if (val === 0) {
+          // Tablero ultra sutil alternado en celdas vacías para distinguir cada bloque de aire
+          if ((u + v) % 2 === 0) {
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.36)';
+            ctx.fillRect(px, py, cellPx, cellPx);
           }
-        }
 
-        // 2. Bloque de la capa actual
-        if (val > 0) {
+          // Capa fantasma inferior (Y-1) al 30%
+          if (showGhostBelow && currentSlice > 0) {
+            const [gx, gy, gz] = mapUVToXYZ(u, v, currentSlice - 1);
+            const ghostVal = grid.data[lin(gx, gy, gz)];
+            if (ghostVal > 0) {
+              const gBlockId = grid.palette[ghostVal - 1];
+              const gDef = BLOCK_MAP.get(gBlockId);
+              const [gr, gg, gb] = gDef ? gDef.sideRgb : [148, 163, 184];
+              ctx.fillStyle = `rgba(${gr},${gg},${gb},0.28)`;
+              ctx.fillRect(px + 1, py + 1, cellPx - 2, cellPx - 2);
+            }
+          }
+        } else {
           const blockId = grid.palette[val - 1];
           const uvInfo = atlas.uvByBlockId.get(blockId);
           const dimmed = highlightedBlockId !== null && highlightedBlockId !== blockId;
@@ -157,7 +180,6 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
           }
           ctx.restore();
 
-          // Indicador de bloque flotante / gravedad sin soporte debajo
           if (grid.floatingMask[linearIdx] && cellPx >= 12) {
             ctx.fillStyle = '#f59e0b';
             ctx.beginPath();
@@ -165,29 +187,146 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
             ctx.fill();
           }
         }
-
-        // 3. Líneas de cuadrícula y resaltado de bordes de Chunk (cada 16 bloques)
-        ctx.strokeStyle = u % 16 === 0 || v % 16 === 0 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(30, 41, 59, 0.8)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, cellPx, cellPx);
       }
     }
 
+    // CUADRÍCULA SUTIL DE 3 NIVELES (cada 1 bloque, guía cada 5 bloques, Chunk cian cada 16 bloques)
+    for (let u = 0; u <= cols; u++) {
+      const lx = RULER_MARGIN + u * cellPx + 0.5;
+      if (u % 16 === 0) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 1.25;
+      } else if (u % 5 === 0) {
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.42)';
+        ctx.lineWidth = 1;
+      } else {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.20)';
+        ctx.lineWidth = 1;
+      }
+      ctx.beginPath();
+      ctx.moveTo(lx, RULER_MARGIN);
+      ctx.lineTo(lx, RULER_MARGIN + gridH);
+      ctx.stroke();
+    }
+
+    for (let v = 0; v <= rows; v++) {
+      const ly = RULER_MARGIN + v * cellPx + 0.5;
+      if (v % 16 === 0) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 1.25;
+      } else if (v % 5 === 0) {
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.42)';
+        ctx.lineWidth = 1;
+      } else {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.20)';
+        ctx.lineWidth = 1;
+      }
+      ctx.beginPath();
+      ctx.moveTo(RULER_MARGIN, ly);
+      ctx.lineTo(RULER_MARGIN + gridW, ly);
+      ctx.stroke();
+    }
+
+    // REGLAS NUMERADAS EN LOS BORDES SUPERIOR (X) E IZQUIERDO (Z / Y)
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const labelStep = cellPx >= 18 ? 2 : cellPx >= 11 ? 5 : 10;
+    for (let u = 0; u < cols; u++) {
+      if (u === 0 || (u + 1) % labelStep === 0 || (u + 1) % 16 === 0) {
+        ctx.fillStyle = (u + 1) % 16 === 0 ? '#38bdf8' : '#94a3b8';
+        ctx.fillText(String(u + 1), RULER_MARGIN + u * cellPx + cellPx * 0.5, RULER_MARGIN * 0.5);
+      }
+    }
+
+    ctx.textAlign = 'right';
+    for (let v = 0; v < rows; v++) {
+      if (v === 0 || (v + 1) % labelStep === 0 || (v + 1) % 16 === 0) {
+        ctx.fillStyle = (v + 1) % 16 === 0 ? '#38bdf8' : '#94a3b8';
+        ctx.fillText(String(v + 1), RULER_MARGIN - 4, RULER_MARGIN + v * cellPx + cellPx * 0.5);
+      }
+    }
+
+    // Etiqueta de esquina de ejes
+    ctx.fillStyle = '#34d399';
+    ctx.textAlign = 'center';
+    ctx.fillText(sliceAxis === 'y' ? 'X\\Z' : 'X\\Y', RULER_MARGIN * 0.5, RULER_MARGIN * 0.5);
+
     // Resaltar fila y celda seleccionada
     if (selectedCell && selectedCell.u < cols && selectedCell.v < rows) {
-      ctx.fillStyle = 'rgba(52, 211, 153, 0.12)';
-      ctx.fillRect(0, selectedCell.v * cellPx, cols * cellPx, cellPx);
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.13)';
+      ctx.fillRect(RULER_MARGIN, RULER_MARGIN + selectedCell.v * cellPx, gridW, cellPx);
 
       ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 2;
       ctx.strokeRect(
-        selectedCell.u * cellPx + 1,
-        selectedCell.v * cellPx + 1,
+        RULER_MARGIN + selectedCell.u * cellPx + 1,
+        RULER_MARGIN + selectedCell.v * cellPx + 1,
         cellPx - 2,
         cellPx - 2
       );
     }
-  }, [grid, atlas, sliceAxis, currentSlice, showGhostBelow, highlightedBlockId, cellPx, cols, rows, selectedCell]);
+
+    // Dibujar regla de medición A -> B directamente sobre el lienzo
+    if (measureA) {
+      const ax = RULER_MARGIN + (measureA.u + 0.5) * cellPx;
+      const ay = RULER_MARGIN + (measureA.v + 0.5) * cellPx;
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (measureB) {
+        const bx = RULER_MARGIN + (measureB.u + 0.5) * cellPx;
+        const by = RULER_MARGIN + (measureB.v + 0.5) * cellPx;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(bx, by, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        const du = Math.abs(measureB.u - measureA.u);
+        const dv = Math.abs(measureB.v - measureA.v);
+        const dist = Math.hypot(du, dv).toFixed(1);
+        const label = `Δ${sliceAxis === 'x' ? 'Z' : 'X'}:${du} • Δ${sliceAxis === 'y' ? 'Z' : 'Y'}:${dv} (${dist} blq)`;
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5 - 12;
+
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        const tw = ctx.measureText(label).width + 12;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+        ctx.fillRect(mx - tw / 2, my - 9, tw, 18);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mx - tw / 2, my - 9, tw, 18);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, mx, my + 1);
+      }
+    }
+  }, [
+    grid,
+    atlas,
+    sliceAxis,
+    currentSlice,
+    showGhostBelow,
+    highlightedBlockId,
+    cellPx,
+    cols,
+    rows,
+    selectedCell,
+    measureA,
+    measureB
+  ]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -195,14 +334,24 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-    const cx = (e.clientX - rect.left) * scaleX;
-    const cy = (e.clientY - rect.top) * scaleY;
+    const cx = (e.clientX - rect.left) * scaleX - RULER_MARGIN;
+    const cy = (e.clientY - rect.top) * scaleY - RULER_MARGIN;
+    if (cx < 0 || cy < 0) return;
+
     const u = Math.min(cols - 1, Math.max(0, Math.floor(cx / cellPx)));
     const v = Math.min(rows - 1, Math.max(0, Math.floor(cy / cellPx)));
+
+    if (measureMode) {
+      if (!measureA || (measureA && measureB)) {
+        setMeasureA({ u, v });
+        setMeasureB(null);
+      } else {
+        setMeasureB({ u, v });
+      }
+    }
     setSelectedCell({ u, v });
   };
 
-  // Información de la celda tocada con coordenadas reales dentro de Minecraft
   const selectedInfo = useMemo(() => {
     if (!selectedCell) return null;
     const [x, y, z] = mapUVToXYZ(selectedCell.u, selectedCell.v, currentSlice);
@@ -215,25 +364,23 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
       worldY: origin.y + y,
       worldZ: origin.z + z,
       blockName: def ? (lang === 'es' ? def.nameEs : def.nameEn) : lang === 'es' ? 'Aire (Vacío)' : 'Air (Empty)',
-      isFloating: Boolean(grid.floatingMask[linear]),
-      isSupport: Boolean(grid.supportMask[linear])
+      isFloating: Boolean(grid.floatingMask[linear])
     };
   }, [selectedCell, grid, sliceAxis, currentSlice, origin, lang]);
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#090d16]">
-      {/* Barra superior de herramientas del plano 2D */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/60 px-3 py-2">
-        <div className="flex items-center gap-2 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
           <Layers className="h-4 w-4 text-sky-400" />
           <span className="font-medium">
-            {lang === 'es' ? 'Plano 2D Táctil' : 'Touch 2D Blueprint'} ({cols}×{rows})
+            {lang === 'es' ? 'Plano 2D Milimetrado' : 'Measured 2D Grid'} ({cols}×{rows})
           </span>
           {floatingInThisSlice > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-300">
               <AlertCircle className="h-3 w-3" />
               {floatingInThisSlice}{' '}
-              {lang === 'es' ? 'bloques requieren apoyo temporal' : 'floating blocks need scaffolding'}
+              {lang === 'es' ? 'con apoyo temporal' : 'need support'}
             </span>
           )}
         </div>
@@ -241,20 +388,40 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => {
+              setMeasureMode((v) => {
+                if (v) {
+                  setMeasureA(null);
+                  setMeasureB(null);
+                }
+                return !v;
+              });
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+              measureMode
+                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-sky-500/50'
+            }`}
+            title={lang === 'es' ? 'Medir distancia entre 2 bloques' : 'Measure distance between 2 blocks'}
+          >
+            <Ruler className="h-3.5 w-3.5" />
+            <span>{lang === 'es' ? 'Regla A→B' : 'Ruler A→B'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
             className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:border-sky-500/50"
-            title="Zoom -"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
-          <span className="min-w-[44px] text-center text-xs font-mono text-slate-300">
+          <span className="min-w-[40px] text-center text-xs font-mono text-slate-300">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.25).toFixed(2))))}
             className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:border-sky-500/50"
-            title="Zoom +"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -262,14 +429,36 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
             type="button"
             onClick={() => setZoom(1)}
             className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:border-sky-500/50"
-            title="100%"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Área de desplazamiento del Canvas */}
+      {/* Leyenda rápida de la cuadrícula */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 bg-slate-950/60 px-3 py-1 text-[10px] text-slate-400">
+        <span>
+          {lang === 'es'
+            ? 'Guías: fina = 1 blq • clara = cada 5 blq • cian = Chunk (16 blq)'
+            : 'Grid: thin = 1 blk • light = every 5 blks • cyan = Chunk (16 blks)'}
+        </span>
+        {measureMode && (
+          <span className="font-semibold text-sky-300">
+            {!measureA
+              ? lang === 'es'
+                ? 'Toca el punto A en el plano...'
+                : 'Tap point A on grid...'
+              : !measureB
+              ? lang === 'es'
+                ? 'Ahora toca el punto B para medir la distancia...'
+                : 'Now tap point B to measure distance...'
+              : lang === 'es'
+              ? 'Toca cualquier punto para iniciar otra medición'
+              : 'Tap anywhere to start a new measurement'}
+          </span>
+        )}
+      </div>
+
       <div className="flex-1 overflow-auto p-3">
         <div className="inline-block min-w-full text-center">
           <canvas
@@ -280,7 +469,6 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
         </div>
       </div>
 
-      {/* Pie interactivo: Coordenadas exactas del mundo + Contador de tramos continuos estilo Plotz */}
       <div className="border-t border-slate-800 bg-slate-900/80 px-3 py-2.5 text-xs">
         {selectedInfo ? (
           <div className="space-y-2">
@@ -295,32 +483,41 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
               {selectedInfo.isFloating && (
                 <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] text-amber-300">
                   {lang === 'es'
-                    ? 'Sin bloque debajo en Y-1: usa tierra/andamio temporal'
-                    : 'No support at Y-1: place temporary scaffolding'}
+                    ? 'Requiere apoyo temporal en Y-1'
+                    : 'Needs temporary support at Y-1'}
                 </span>
               )}
             </div>
 
-            {selectedRowRuns.length > 0 && (
+            {selectedRowSegments.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 <span className="shrink-0 font-medium text-slate-400">
-                  {lang === 'es' ? 'Tramos de esta fila:' : 'Row runs:'}
+                  {lang === 'es' ? 'Secuencia con distancias:' : 'Row runs & gaps:'}
                 </span>
-                {selectedRowRuns.map((run, idx) => {
-                  const def = BLOCK_MAP.get(run.blockId);
+                {selectedRowSegments.map((seg, idx) => {
+                  if (seg.blockId === null) {
+                    return (
+                      <span
+                        key={`gap-${seg.startCol}-${idx}`}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-sky-500/45 bg-sky-950/35 px-2 py-0.5 font-mono text-[11px] text-sky-300"
+                      >
+                        ⋯ {seg.length} {lang === 'es' ? 'vacíos' : 'air'} ⋯
+                      </span>
+                    );
+                  }
+                  const def = BLOCK_MAP.get(seg.blockId);
                   const [r, g, b] = def ? def.sideRgb : [200, 200, 200];
                   return (
                     <span
-                      key={`${run.startCol}-${idx}`}
+                      key={`${seg.startCol}-${idx}`}
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/90 px-2 py-0.5 text-[11px] text-slate-100"
                     >
                       <span
                         className="h-2.5 w-2.5 rounded-sm border border-white/20"
                         style={{ backgroundColor: `rgb(${r},${g},${b})` }}
                       />
-                      <strong>{run.length}×</strong>
+                      <strong>{seg.length}×</strong>
                       <span>{lang === 'es' ? def?.nameEs : def?.nameEn}</span>
-                      <span className="text-slate-400">→</span>
                     </span>
                   );
                 })}
@@ -330,8 +527,8 @@ export const Blueprint2DCanvas: React.FC<Blueprint2DCanvasProps> = ({
         ) : (
           <p className="text-slate-400">
             {lang === 'es'
-              ? 'Toca cualquier cuadrito del plano para ver su coordenada exacta (X, Y, Z) en Minecraft y la secuencia de bloques seguidos de esa fila.'
-              : 'Tap any cell on the blueprint to inspect its exact Minecraft world coordinate (X, Y, Z) and continuous block runs.'}
+              ? 'Toca cualquier cuadrito para ver su coordenada (X, Y, Z) y la secuencia exacta de bloques y huecos vacíos de esa fila, o activa «Regla A→B» para medir distancias.'
+              : 'Tap any cell for exact (X, Y, Z) coordinates and row block/air-gap runs, or toggle "Ruler A→B" to measure any distance.'}
           </p>
         )}
       </div>

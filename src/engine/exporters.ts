@@ -7,8 +7,13 @@ import { BLOCK_MAP } from '../data/blocks';
 import type { Language, MinecraftVersion, VoxelGridSerialized } from '../types/project';
 
 const DATA_VERSION_BY_MC: Record<MinecraftVersion, number> = {
-  '1.20': 3465,
-  '1.21': 3953,
+  '1.12.2': 1343,
+  '1.16.5': 2586,
+  '1.17.1': 2730,
+  '1.18.2': 2975,
+  '1.19.4': 3337,
+  '1.20.4': 3700,
+  '1.21.4': 4189,
   '26.1': 4320,
   '26.2': 4440,
   '26.3': 4580,

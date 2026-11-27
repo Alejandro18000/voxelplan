@@ -48,6 +48,7 @@ export function serializeGridForStorage(grid: VoxelGridSerialized): VoxelBuildSu
     dataBase64: bytesToBase64(new Uint8Array(grid.data.buffer, grid.data.byteOffset, grid.data.byteLength)),
     supportBase64: bytesToBase64(grid.supportMask),
     floatingBase64: bytesToBase64(grid.floatingMask),
+    decorativeBase64: grid.decorativeMask ? bytesToBase64(grid.decorativeMask) : undefined,
     materials: grid.materials,
     substitutions: grid.substitutions,
     nonAirCount: grid.nonAirCount
@@ -66,6 +67,9 @@ export function deserializeGridFromStorage(stored: VoxelBuildSummaryStored): Vox
     data: new Uint16Array(aligned.buffer),
     supportMask: base64ToBytes(stored.supportBase64),
     floatingMask: base64ToBytes(stored.floatingBase64),
+    decorativeMask: stored.decorativeBase64
+      ? base64ToBytes(stored.decorativeBase64)
+      : new Uint8Array(stored.sizeX * stored.sizeY * stored.sizeZ),
     materials: stored.materials,
     substitutions: stored.substitutions,
     nonAirCount: stored.nonAirCount,

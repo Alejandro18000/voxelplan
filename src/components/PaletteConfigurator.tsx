@@ -29,7 +29,8 @@ const CATEGORY_LABELS: Record<BlockCategory, { es: string; en: string }> = {
   copper_prismarine: { es: 'Cobre y Prismarina', en: 'Copper & Prismarine' },
   drops_2026: { es: 'Nuevos Bloques 2026 (26.2–26.4)', en: '2026 Game Drops (26.2–26.4)' },
   precious: { es: 'Minerales Costosos', en: 'Precious Blocks' },
-  glass: { es: 'Cristal Tintado', en: 'Stained Glass' }
+  glass: { es: 'Cristal Tintado', en: 'Stained Glass' },
+  decoration: { es: 'Decoración', en: 'Decoration' }
 };
 
 export const PaletteConfigurator: React.FC<PaletteConfiguratorProps> = ({
@@ -44,6 +45,13 @@ export const PaletteConfigurator: React.FC<PaletteConfiguratorProps> = ({
   const [expandedManual, setExpandedManual] = useState(false);
 
   const presets: { id: SurvivalPreset; labelEs: string; labelEn: string; descEs: string; descEn: string }[] = [
+    {
+      id: 'medieval_stone',
+      labelEs: '🏰 Piedra Medieval / Castillos',
+      labelEn: '🏰 Medieval Stone / Castles',
+      descEs: 'Piedra, ladrillos, arenisca, pizarra profunda y maderas sobrias',
+      descEn: 'Stone bricks, sandstone, deepslate & architectural woods'
+    },
     {
       id: 'safe_no_gravity_fire',
       labelEs: 'Seguro Survival (Recomendado)',
