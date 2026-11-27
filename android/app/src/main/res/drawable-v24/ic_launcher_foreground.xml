@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Base Isometric Layer (Emerald) -->
+    <path
+        android:fillColor="#059669"
+        android:pathData="M54,58 L78,70 L54,82 L30,70 Z" />
+    <path
+        android:fillColor="#047857"
+        android:pathData="M30,70 L54,82 L54,89 L30,77 Z" />
+    <path
+        android:fillColor="#065F46"
+        android:pathData="M78,70 L54,82 L54,89 L78,77 Z" />
+
+    <!-- Middle Blueprint Wireframe Layer (Sky Cyan) -->
+    <path
+        android:fillColor="#4D0EA5E9"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.2"
+        android:strokeLineJoin="round"
+        android:pathData="M54,44 L78,56 L54,68 L30,56 Z" />
+
+    <!-- Top Voxel Crown (Bright Mint) -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,24 L70,32 L54,40 L38,32 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M38,32 L54,40 L54,50 L38,42 Z" />
+    <path
+        android:fillColor="#059669"
+        android:pathData="M70,32 L54,40 L54,50 L70,42 Z" />
+</vector>

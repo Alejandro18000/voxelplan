@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#090d16"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#1e293b" stroke-width="8"/>
+  <!-- Architectural Blueprint Grid -->
+  <path d="M96 160H416M96 256H416M96 352H416M160 96V416M256 96V416M352 96V416" stroke="#1e293b" stroke-width="4" stroke-dasharray="8 8"/>
+  <!-- Isometric Layered Cube Stack (100% Original Vector Brand) -->
+  <!-- Bottom Layer -->
+  <polygon points="256,276 376,336 256,396 136,336" fill="#059669"/>
+  <polygon points="136,336 256,396 256,432 136,372" fill="#047857"/>
+  <polygon points="376,336 256,396 256,432 376,372" fill="#065f46"/>
+  <!-- Middle Blueprint Layer (Cyan Wireframe Slice) -->
+  <polygon points="256,204 376,264 256,324 136,264" fill="#0ea5e9" fill-opacity="0.3" stroke="#38bdf8" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Top Voxel Crown -->
+  <polygon points="256,104 336,144 256,184 176,144" fill="#34d399"/>
+  <polygon points="176,144 256,184 256,236 176,196" fill="#10b981"/>
+  <polygon points="336,144 256,184 256,236 336,196" fill="#059669"/>
+</svg>

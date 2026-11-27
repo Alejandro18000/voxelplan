@@ -1,0 +1,15 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        slate: {
+          925: '#0b1120',
+          950: '#070b14'
+        }
+      }
+    }
+  },
+  plugins: []
+};

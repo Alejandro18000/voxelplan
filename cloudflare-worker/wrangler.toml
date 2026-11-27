@@ -1,0 +1,3 @@
+name = "voxelplan-ai-worker"
+main = "ai-proxy.ts"
+compatibility_date = "2026-11-01"
