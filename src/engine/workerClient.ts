@@ -53,15 +53,24 @@ export async function runImageVoxelJob(
 
   const id = seq++;
   const rgbaCopy = new Uint8ClampedArray(image.rgba);
+  const depthCopy = image.depthMap ? new Uint8Array(image.depthMap) : undefined;
+  const transferables: Transferable[] = [rgbaCopy.buffer];
+  if (depthCopy) transferables.push(depthCopy.buffer);
+
   return new Promise<VoxelGridSerialized>((resolve, reject) => {
     pending.set(id, { resolve, reject });
     const req: WorkerRequest = {
       id,
       kind: 'image',
-      image: { width: image.width, height: image.height, rgba: rgbaCopy },
+      image: {
+        width: image.width,
+        height: image.height,
+        rgba: rgbaCopy,
+        depthMap: depthCopy
+      },
       settings
     };
-    worker.postMessage(req, [rgbaCopy.buffer]);
+    worker.postMessage(req, transferables);
   });
 }
 

@@ -35,7 +35,7 @@ export interface LabColor {
 }
 
 export interface BlockDefinition {
-  id: string; // ej. 'minecraft:white_concrete'
+  id: string;
   bedrockId?: string;
   nameEs: string;
   nameEn: string;
@@ -46,7 +46,7 @@ export interface BlockDefinition {
   topLab?: LabColor;
   sideLab?: LabColor;
   pattern: TexturePattern;
-  noiseLevel: 1 | 2 | 3; // 1 = liso (concreto/terracota), 2 = medio (lana/madera), 3 = ruidoso (adoquín/menas)
+  noiseLevel: 1 | 2 | 3;
   survivalTier: SurvivalTier;
   hasGravity?: boolean;
   flammable?: boolean;
@@ -57,10 +57,13 @@ export interface BlockDefinition {
 }
 
 export type BuildMode =
-  | 'wall_2d'       // Mural vertical 2D (caras laterales)
-  | 'floor_2d'      // Mosaico de suelo / Map Art 128x128 (caras superiores)
-  | 'relief_25d'    // Escultura con relieve volumétrico local (costo $0)
-  | 'mesh_3d';      // Modelo 3D (.obj / .glb local o generado por IA TRELLIS en Fase 2)
+  | 'statue_3d'     // Imagen 2D -> Escultura / Personaje 3D Volumétrico (Inflado Esférico Poisson + IA Profundidad)
+  | 'building_3d'   // Imagen 2D -> Edificio / Casa 3D Hueca (4 paredes + tejado 3D + ventanas con relieve)
+  | 'terrain_3d'    // Imagen 2D -> Relieve / Diorama 3D en suelo con altura Y
+  | 'wall_2d'       // Mural vertical plano 2D (1 bloque de grosor)
+  | 'floor_2d'      // Mosaico de suelo / Map Art 128x128
+  | 'relief_25d'    // Alias legado compatible con proyectos guardados
+  | 'mesh_3d';      // Archivo 3D (.obj / .glb)
 
 export type DitherMode = 'none' | 'floyd-steinberg' | 'atkinson';
 
@@ -93,9 +96,9 @@ export interface VoxelBuildSettings {
   backgroundTolerance: number;
   hollow3D: boolean;
   internalSupportPillars: boolean;
-  spawnProofCarpets: boolean; // Pro feature / Rewarded unlock
-  stainedGlassDoubleLayer: boolean; // Pro feature: PixelStacker double-layer glass
-  blockBalancing: boolean; // Cartographer-style resource spreading across close matches
+  spawnProofCarpets: boolean;
+  stainedGlassDoubleLayer: boolean;
+  blockBalancing: boolean;
   allowedBlockIds: string[];
   preset: SurvivalPreset;
 }
@@ -111,23 +114,20 @@ export interface SubstitutionSuggestion {
 export interface MaterialCountItem {
   blockId: string;
   totalCount: number;
-  supportCount: number; // Bloques de apoyo/pilares internos contabilizados aparte
+  supportCount: number;
   stacks: number;
   remainder: number;
-  shulkers: number; // 1728 bloques por Shulker Box (27 stacks)
+  shulkers: number;
 }
 
 export interface VoxelGridSerialized {
   sizeX: number;
   sizeY: number;
   sizeZ: number;
-  /** Índices en palette (0 = aire, 1..N = palette[idx - 1]). Uint16Array plano: x + z * sizeX + y * sizeX * sizeZ */
   data: Uint16Array;
-  /** Índices marcados como pilar/soporte interno (1 = soporte) */
   supportMask: Uint8Array;
-  /** Índices que estarían flotando en el aire con respecto a la capa inferior Y-1 */
   floatingMask: Uint8Array;
-  palette: string[]; // Lista de blockIds usados (1-based desde data)
+  palette: string[];
   materials: MaterialCountItem[];
   substitutions: SubstitutionSuggestion[];
   nonAirCount: number;

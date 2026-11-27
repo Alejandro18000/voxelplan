@@ -13,12 +13,12 @@ export interface ImageInputPayload {
   width: number;
   height: number;
   rgba: Uint8ClampedArray; // width * height * 4
+  /** Mapa de profundidad opcional [0..255] generado por IA Depth-Anything V2 en navegador */
+  depthMap?: Uint8Array;
 }
 
 export interface TriangleMeshPayload {
-  /** 9 floats por triángulo: x0,y0,z0, x1,y1,z1, x2,y2,z2 */
   positions: Float32Array;
-  /** 3 bytes RGB por triángulo: r,g,b */
   colors: Uint8Array;
 }
 
@@ -38,7 +38,6 @@ function getEligibleBlocks(settings: VoxelBuildSettings): BlockDefinition[] {
       !b.translucent
   );
   if (list.length === 0) {
-    // Respaldo mínimo garantizado si el usuario desmarcó todo por error
     list = SOLID_PALETTE_BLOCKS.filter((b) => b.category === 'concrete' || b.category === 'stone').slice(0, 16);
   }
   return list;
@@ -71,7 +70,6 @@ function findBestBlock(
     }
   }
 
-  // Balanceo de bloques estilo Cartographer: reparte carga cuando 2 bloques seleccionados son casi idénticos
   if (enableBalancing && secondBest && secondDe - bestDe <= 1.75 && balancingSeed % 2 === 1) {
     return { block: secondBest, deltaE: secondDe };
   }
@@ -83,7 +81,6 @@ function buildGlassCombos(opaqueBlocks: BlockDefinition[], mcVersion: VoxelBuild
   const glasses = BLOCK_CATALOG.filter(
     (b) => b.category === 'glass' && isVersionSupported(b.minVersion, mcVersion)
   );
-  // Limitamos a los 20 opacos más limpios para mantener velocidad instantánea en móvil
   const baseOpaque = opaqueBlocks.slice(0, 20);
   const combos: GlassCombo[] = [];
   for (const backBlock of baseOpaque) {
@@ -99,34 +96,217 @@ function buildGlassCombos(opaqueBlocks: BlockDefinition[], mcVersion: VoxelBuild
   return combos;
 }
 
-function detectBackgroundMask(img: ImageInputPayload, tolerance: number): Uint8Array {
-  const { width, height, rgba } = img;
-  const mask = new Uint8Array(width * height);
-  // Muestreamos las 4 esquinas para detectar fondo uniforme
-  const corners = [
-    0,
-    (width - 1) * 4,
-    (height - 1) * width * 4,
-    ((height - 1) * width + (width - 1)) * 4
-  ];
+/**
+ * Segmentación inteligente de sujeto 2D para construir en 3D:
+ * 1. Respeta canal alfa PNG transparente.
+ * 2. Si hay mapa de profundidad IA (Depth-Anything), separa el fondo lejano conectado al borde.
+ * 3. Ejecuta Flood-Fill (BFS) conectado desde el marco exterior deteniéndose en bordes fuertes,
+ *    con salvaguarda automática para jamás borrar el objeto principal si llena todo el encuadre.
+ */
+function segmentForegroundMask(img: ImageInputPayload, removeBg: boolean, tolerance: number): Uint8Array {
+  const { width, height, rgba, depthMap } = img;
+  const total = width * height;
+  const fg = new Uint8Array(total).fill(1);
 
-  const bgR = (rgba[corners[0]] + rgba[corners[1]] + rgba[corners[2]] + rgba[corners[3]]) * 0.25;
-  const bgG = (rgba[corners[0] + 1] + rgba[corners[1] + 1] + rgba[corners[2] + 1] + rgba[corners[3] + 1]) * 0.25;
-  const bgB = (rgba[corners[0] + 2] + rgba[corners[1] + 2] + rgba[corners[2] + 2] + rgba[corners[3] + 2]) * 0.25;
-  const bgLab = rgbToLab(bgR, bgG, bgB);
-
-  for (let i = 0; i < width * height; i++) {
-    const o = i * 4;
-    if (rgba[o + 3] < 96) {
-      mask[i] = 1;
-      continue;
-    }
-    const pxLab = rgbToLab(rgba[o], rgba[o + 1], rgba[o + 2]);
-    if (ciede2000(pxLab, bgLab) <= tolerance) {
-      mask[i] = 1;
+  // Siempre respetar transparencia real PNG
+  let alphaTransparentCount = 0;
+  for (let i = 0; i < total; i++) {
+    if (rgba[i * 4 + 3] < 96) {
+      fg[i] = 0;
+      alphaTransparentCount++;
     }
   }
-  return mask;
+
+  if (!removeBg) return fg;
+  // Si la imagen ya es un PNG recortado (>8% transparente), ya tenemos la silueta limpia
+  if (alphaTransparentCount > total * 0.08) return fg;
+
+  // Si tenemos mapa de profundidad IA, el fondo conectado a los bordes tiene profundidad baja
+  if (depthMap && depthMap.length === total) {
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    // Calcular mediana de profundidad en el marco exterior
+    const borderDepths: number[] = [];
+    for (let x = 0; x < width; x++) {
+      borderDepths.push(depthMap[x], depthMap[(height - 1) * width + x]);
+    }
+    for (let y = 0; y < height; y++) {
+      borderDepths.push(depthMap[y * width], depthMap[y * width + (width - 1)]);
+    }
+    borderDepths.sort((a, b) => a - b);
+    const bgDepthCutoff = Math.min(115, borderDepths[Math.floor(borderDepths.length * 0.55)] + 28);
+
+    const tryPush = (idx: number) => {
+      if (visited[idx] || !fg[idx]) return;
+      if (depthMap[idx] <= bgDepthCutoff) {
+        visited[idx] = 1;
+        queue[tail++] = idx;
+      }
+    };
+
+    for (let x = 0; x < width; x++) {
+      tryPush(x);
+      tryPush((height - 1) * width + x);
+    }
+    for (let y = 0; y < height; y++) {
+      tryPush(y * width);
+      tryPush(y * width + (width - 1));
+    }
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % width;
+      const cy = Math.floor(cur / width);
+      if (cx > 0) tryPush(cur - 1);
+      if (cx + 1 < width) tryPush(cur + 1);
+      if (cy > 0) tryPush(cur - width);
+      if (cy + 1 < height) tryPush(cur + width);
+    }
+
+    if (tail < total * 0.88) {
+      for (let i = 0; i < tail; i++) fg[queue[i]] = 0;
+      return fg;
+    }
+  }
+
+  // Flood-Fill cromático desde los bordes con parada en aristas (protege el interior del objeto)
+  const pixelLabs: LabColor[] = new Array(total);
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    pixelLabs[i] = rgbToLab(rgba[o], rgba[o + 1], rgba[o + 2]);
+  }
+
+  const runBorderFlood = (tol: number): Uint8Array => {
+    const candidateFg = new Uint8Array(fg);
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    const seedLabRef: LabColor[] = new Array(total);
+    let head = 0;
+    let tail = 0;
+
+    // Semillas en las 4 esquinas y bordes superior/laterales
+    const corners = [
+      0,
+      width - 1,
+      (height - 1) * width,
+      (height - 1) * width + (width - 1),
+      Math.floor(width / 2)
+    ];
+    const cornerLabs = corners.map((idx) => pixelLabs[idx]);
+
+    const matchesAnyCorner = (lab: LabColor) =>
+      cornerLabs.some((cLab) => ciede2000(lab, cLab) <= tol);
+
+    const seedBorderPixel = (idx: number) => {
+      if (visited[idx] || !candidateFg[idx]) return;
+      if (matchesAnyCorner(pixelLabs[idx])) {
+        visited[idx] = 1;
+        seedLabRef[idx] = pixelLabs[idx];
+        queue[tail++] = idx;
+      }
+    };
+
+    for (let x = 0; x < width; x++) {
+      seedBorderPixel(x);
+      seedBorderPixel((height - 1) * width + x);
+    }
+    for (let y = 0; y < height; y++) {
+      seedBorderPixel(y * width);
+      seedBorderPixel(y * width + (width - 1));
+    }
+
+    const stepTol = Math.max(5.5, tol * 0.48);
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const curLab = pixelLabs[cur];
+      const origSeed = seedLabRef[cur];
+      const cx = cur % width;
+      const cy = Math.floor(cur / width);
+
+      const neighbors: number[] = [];
+      if (cx > 0) neighbors.push(cur - 1);
+      if (cx + 1 < width) neighbors.push(cur + 1);
+      if (cy > 0) neighbors.push(cur - width);
+      if (cy + 1 < height) neighbors.push(cur + width);
+
+      for (const nb of neighbors) {
+        if (visited[nb] || !candidateFg[nb]) continue;
+        const nbLab = pixelLabs[nb];
+        if (ciede2000(curLab, nbLab) <= stepTol && ciede2000(origSeed, nbLab) <= tol * 1.35) {
+          visited[nb] = 1;
+          seedLabRef[nb] = origSeed;
+          queue[tail++] = nb;
+        }
+      }
+    }
+
+    for (let i = 0; i < tail; i++) {
+      candidateFg[queue[i]] = 0;
+    }
+    return candidateFg;
+  };
+
+  let flooded = runBorderFlood(tolerance);
+  let remaining = 0;
+  for (let i = 0; i < total; i++) remaining += flooded[i];
+
+  // Salvaguarda: si el fondo se comió casi toda la imagen (>88%), reintentamos con tolerancia estricta
+  if (remaining < total * 0.12) {
+    flooded = runBorderFlood(Math.max(5, tolerance * 0.45));
+    remaining = 0;
+    for (let i = 0; i < total; i++) remaining += flooded[i];
+    if (remaining < total * 0.10) {
+      return fg; // Conservar sujeto completo
+    }
+  }
+
+  return flooded;
+}
+
+/**
+ * Resuelve la ecuación en derivadas parciales de Poisson 2D (Laplaciano u = -1 con u = 0 en el borde)
+ * y aplica raíz cuadrada normalizada sqrt(u / u_max) para inflar cualquier silueta 2D en un volumen
+ * 3D esférico/cilíndrico proporcional (brazos finos -> cilindros finos; torso ancho -> torso profundo).
+ */
+function solvePoissonSphericalThickness(fgMask: Uint8Array, w: number, h: number): Float32Array {
+  const u = new Float32Array(w * h);
+  const iterations = 65;
+
+  for (let iter = 0; iter < iterations; iter++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (!fgMask[i]) {
+          u[i] = 0;
+          continue;
+        }
+        const left = x > 0 ? u[i - 1] : 0;
+        const right = x + 1 < w ? u[i + 1] : 0;
+        const top = y > 0 ? u[i - w] : 0;
+        const bot = y + 1 < h ? u[i + w] : 0;
+        u[i] = (left + right + top + bot + 1.0) * 0.25;
+      }
+    }
+  }
+
+  let maxU = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (u[i] > maxU) maxU = u[i];
+  }
+
+  const thickness = new Float32Array(w * h);
+  if (maxU <= 1e-5) return thickness;
+
+  for (let i = 0; i < w * h; i++) {
+    if (!fgMask[i]) continue;
+    // Perfil elipsoidal exacto sqrt(u / maxU)
+    thickness[i] = Math.sqrt(u[i] / maxU);
+  }
+  return thickness;
 }
 
 function computeSubstitutions(
@@ -150,7 +330,6 @@ function computeSubstitutions(
     const block = BLOCK_MAP.get(blockId);
     if (!block) continue;
 
-    // Sugerimos sustitución si el bloque es costoso (lapislázuli, oro, diamante, esponja...), tiene gravedad o se derrite
     if (block.survivalTier === 'expensive' || block.hasGravity || block.meltable) {
       const srcLab = useTopFace ? block.topLab! : block.sideLab!;
       let bestAlt: BlockDefinition | null = null;
@@ -191,7 +370,6 @@ function finalizeGrid(
   useTopFace: boolean,
   startTime: number
 ): VoxelGridSerialized {
-  // 1. Modificador Anti-Spawn (alfombras sobre bloques horizontales expuestos si cabe en altura <= 384)
   let finalSizeY = sizeY;
   let workingIds = rawIds;
   let workingSupport = supportFlags;
@@ -219,7 +397,7 @@ function finalizeGrid(
               expandedIds[idx(x, y + 1, z)] = block.matchingCarpetId;
             }
           }
-          break; // Solo el bloque superior expuesto de la columna necesita alfombra
+          break;
         }
       }
     }
@@ -228,7 +406,6 @@ function finalizeGrid(
     workingSupport = expandedSupport;
   }
 
-  // 2. Compactar paleta e índices Uint16 + detectar bloques flotantes y conteos Survival
   const palette: string[] = [];
   const paletteIndexMap = new Map<string, number>();
   const totalVoxels = sizeX * finalSizeY * sizeZ;
@@ -251,7 +428,7 @@ function finalizeGrid(
         let pIdx = paletteIndexMap.get(blockId);
         if (!pIdx) {
           palette.push(blockId);
-          pIdx = palette.length; // 1-based
+          pIdx = palette.length;
           paletteIndexMap.set(blockId, pIdx);
         }
 
@@ -265,7 +442,6 @@ function finalizeGrid(
     }
   }
 
-  // Detectar bloques que flotan sin apoyo en Y-1 ni vecino lateral en la misma capa (o bloques con gravedad sobre aire)
   for (let y = 1; y < finalSizeY; y++) {
     for (let z = 0; z < sizeZ; z++) {
       for (let x = 0; x < sizeX; x++) {
@@ -325,7 +501,12 @@ function finalizeGrid(
 }
 
 /**
- * Procesa una imagen redimensionada en Mural 2D, Map Art / Suelo 2D, Doble Capa Cristal o Escultura 2.5D
+ * Convierte cualquier imagen 2D en:
+ * - statue_3d / relief_25d: Escultura 3D redondeada real (inflado esférico Poisson + desplazamiento Z por profundidad IA/sombreado)
+ * - building_3d: Edificio / Casa 3D hueca de 4 paredes con tejado 3D y ventanas con relieve
+ * - terrain_3d: Diorama / Terreno 3D con elevación vertical Y
+ * - wall_2d: Mural vertical 2D (o doble capa con cristal tintado)
+ * - floor_2d: Map Art / Suelo 2D
  */
 export function buildVoxelGridFromImage(
   img: ImageInputPayload,
@@ -334,24 +515,26 @@ export function buildVoxelGridFromImage(
   const startTime = performance.now();
   const w = Math.max(4, Math.min(256, img.width));
   const h = Math.max(4, Math.min(384, img.height));
-  const useTopFace = settings.mode === 'floor_2d';
+  const useTopFace = settings.mode === 'floor_2d' || settings.mode === 'terrain_3d';
   const eligible = getEligibleBlocks(settings);
 
-  const bgMask = settings.removeBackground
-    ? detectBackgroundMask(img, settings.backgroundTolerance)
-    : null;
+  const isVolumetricFrom2D =
+    settings.mode === 'statue_3d' ||
+    settings.mode === 'relief_25d' ||
+    settings.mode === 'building_3d';
 
-  // Buffer flotante RGB acotado para difusión de error (Floyd-Steinberg / Atkinson)
+  const fgMask = segmentForegroundMask(
+    img,
+    settings.removeBackground,
+    settings.backgroundTolerance
+  );
+
   const floatRgb = new Float32Array(w * h * 3);
-  const alphaMask = new Uint8Array(w * h);
-
   for (let i = 0; i < w * h; i++) {
     const o = i * 4;
     floatRgb[i * 3] = img.rgba[o];
     floatRgb[i * 3 + 1] = img.rgba[o + 1];
     floatRgb[i * 3 + 2] = img.rgba[o + 2];
-    const transparent = img.rgba[o + 3] < 96 || (bgMask !== null && bgMask[i] === 1);
-    alphaMask[i] = transparent ? 0 : 1;
   }
 
   const matchedMain = new Array<string>(w * h).fill('');
@@ -362,9 +545,8 @@ export function buildVoxelGridFromImage(
   const diffuse = (px: number, py: number, er: number, eg: number, eb: number, weight: number) => {
     if (px < 0 || px >= w || py < 0 || py >= h) return;
     const idx = py * w + px;
-    if (!alphaMask[idx]) return;
+    if (!fgMask[idx]) return;
     const o = idx * 3;
-    // Clamping estricto [0..255] para evitar saturaciones anómalas en claros/oscuros
     floatRgb[o] = clampByte(floatRgb[o] + er * weight);
     floatRgb[o + 1] = clampByte(floatRgb[o + 1] + eg * weight);
     floatRgb[o + 2] = clampByte(floatRgb[o + 2] + eb * weight);
@@ -373,7 +555,7 @@ export function buildVoxelGridFromImage(
   for (let py = 0; py < h; py++) {
     for (let px = 0; px < w; px++) {
       const p = py * w + px;
-      if (!alphaMask[p]) continue;
+      if (!fgMask[p]) continue;
 
       const r = clampByte(floatRgb[p * 3]);
       const g = clampByte(floatRgb[p * 3 + 1]);
@@ -386,7 +568,7 @@ export function buildVoxelGridFromImage(
 
       if (useDoubleGlass && glassCombos.length > 0) {
         let bestCombo: GlassCombo | null = null;
-        let bestComboDe = single.deltaE - 1.2; // Solo añade cristal si mejora perceptiblemente el tono
+        let bestComboDe = single.deltaE - 1.2;
         for (let c = 0; c < glassCombos.length; c++) {
           const de = ciede2000(targetLab, glassCombos[c].lab);
           if (de < bestComboDe) {
@@ -424,7 +606,202 @@ export function buildVoxelGridFromImage(
     }
   }
 
-  // Construir grilla 3D según el modo elegido
+  // ================= MODO 1: ESCULTURA / PERSONAJE 3D VOLUMÉTRICO =================
+  if (settings.mode === 'statue_3d' || settings.mode === 'relief_25d') {
+    const sizeX = w;
+    const sizeY = Math.min(384, h);
+    const maxDepth = Math.max(6, Math.min(96, settings.targetDepth));
+    // Añadimos margen extra Z para permitir relieve hacia adelante/atrás según profundidad
+    const sizeZ = maxDepth + 4;
+    const rawIds = new Array<string>(sizeX * sizeY * sizeZ).fill('');
+    const support = new Uint8Array(sizeX * sizeY * sizeZ);
+    const lin = (x: number, y: number, z: number) => x + z * sizeX + y * sizeX * sizeZ;
+
+    // Inflado esférico Poisson sobre la silueta del sujeto
+    const poissonProfile = solvePoissonSphericalThickness(fgMask, w, sizeY);
+    const hasAiDepth = Boolean(img.depthMap && img.depthMap.length === w * h);
+    const midZ = Math.floor(sizeZ / 2);
+
+    for (let py = 0; py < sizeY; py++) {
+      const y = sizeY - 1 - py;
+      for (let x = 0; x < sizeX; x++) {
+        const p = py * w + x;
+        const blockId = matchedMain[p];
+        if (!blockId) continue;
+
+        const lum =
+          (img.rgba[p * 4] * 0.299 + img.rgba[p * 4 + 1] * 0.587 + img.rgba[p * 4 + 2] * 0.114) / 255;
+        const depthNorm = hasAiDepth ? img.depthMap![p] / 255 : 0.35 + 0.65 * lum;
+
+        // Grosor volumétrico redondeado (Poisson) modulado por mapa de profundidad
+        const sphereFactor = Math.max(0.18, poissonProfile[p]);
+        const halfRadius = Math.max(
+          1,
+          Math.round(((maxDepth - 2) * 0.5) * sphereFactor * (0.65 + 0.35 * depthNorm))
+        );
+
+        // Desplazamiento del centro Z para que narices, brazos adelantados o relieves sobresalgan hacia el frente (+Z)
+        const frontShift = Math.round((depthNorm - 0.5) * Math.min(6, maxDepth * 0.22));
+        const zStart = Math.max(0, midZ - halfRadius + Math.floor(frontShift * 0.5));
+        const zEnd = Math.min(sizeZ - 1, midZ + halfRadius + frontShift);
+
+        for (let z = zStart; z <= zEnd; z++) {
+          rawIds[lin(x, y, z)] = blockId;
+        }
+      }
+    }
+
+    if (settings.hollow3D) {
+      applyTransparencyAwareHollowing(sizeX, sizeY, sizeZ, rawIds, support, settings.internalSupportPillars);
+    }
+
+    return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, false, startTime);
+  }
+
+  // ================= MODO 2: EDIFICIO / CASA 3D DESDE FACHADA 2D =================
+  if (settings.mode === 'building_3d') {
+    const sizeX = w;
+    const sizeY = Math.min(384, h);
+    const sizeZ = Math.max(8, Math.min(96, settings.targetDepth));
+    const rawIds = new Array<string>(sizeX * sizeY * sizeZ).fill('');
+    const support = new Uint8Array(sizeX * sizeY * sizeZ);
+    const lin = (x: number, y: number, z: number) => x + z * sizeX + y * sizeX * sizeZ;
+
+    // Medir el ancho del edificio en cada piso Y para detectar muros vs tejado inclinado
+    const rowMinX = new Int16Array(sizeY).fill(-1);
+    const rowMaxX = new Int16Array(sizeY).fill(-1);
+    let maxSpanW = 1;
+
+    for (let py = 0; py < sizeY; py++) {
+      const y = sizeY - 1 - py;
+      for (let x = 0; x < sizeX; x++) {
+        if (matchedMain[py * w + x]) {
+          if (rowMinX[y] === -1) rowMinX[y] = x;
+          rowMaxX[y] = x;
+        }
+      }
+      if (rowMinX[y] !== -1) {
+        const span = rowMaxX[y] - rowMinX[y] + 1;
+        if (span > maxSpanW) maxSpanW = span;
+      }
+    }
+
+    const midZ = Math.floor(sizeZ / 2);
+    const hasAiDepth = Boolean(img.depthMap && img.depthMap.length === w * h);
+
+    for (let py = 0; py < sizeY; py++) {
+      const y = sizeY - 1 - py;
+      const leftX = rowMinX[y];
+      const rightX = rowMaxX[y];
+      if (leftX === -1 || rightX === -1) continue;
+
+      const rowSpan = rightX - leftX + 1;
+      const isUpperRoofZone = y > sizeY * 0.52 && rowSpan < maxSpanW * 0.92;
+      const zRatio = isUpperRoofZone ? Math.max(0.18, rowSpan / maxSpanW) : 0.92;
+      const halfDepth = Math.max(1, Math.floor(((sizeZ - 2) * 0.5) * zRatio));
+      const zBack = Math.max(0, midZ - halfDepth);
+      const zFront = Math.min(sizeZ - 1, midZ + halfDepth);
+
+      // Encontrar el bloque estructural dominante del piso para levantar las paredes laterales y trasera
+      const freq = new Map<string, number>();
+      for (let x = leftX; x <= rightX; x++) {
+        const bId = matchedMain[py * w + x];
+        if (bId) freq.set(bId, (freq.get(bId) ?? 0) + 1);
+      }
+      let wallBlock = matchedMain[py * w + leftX] || 'minecraft:stone_bricks';
+      let bestCount = 0;
+      for (const [bId, cnt] of freq.entries()) {
+        if (cnt > bestCount) {
+          bestCount = cnt;
+          wallBlock = bId;
+        }
+      }
+      const cornerLeftBlock = matchedMain[py * w + leftX] || wallBlock;
+      const cornerRightBlock = matchedMain[py * w + rightX] || wallBlock;
+
+      // 1. Construir fachada frontal (con relieve arquitectónico 3D en marcos/ventanas) y fachada trasera
+      for (let x = leftX; x <= rightX; x++) {
+        const p = py * w + x;
+        const frontId = matchedMain[p];
+        if (!frontId) continue;
+
+        const lum =
+          (img.rgba[p * 4] * 0.299 + img.rgba[p * 4 + 1] * 0.587 + img.rgba[p * 4 + 2] * 0.114) / 255;
+        const depthVal = hasAiDepth ? img.depthMap![p] / 255 : lum;
+
+        // Ventanas oscuras o huecos se hunden 1 bloque hacia adentro para dar relieve arquitectónico real
+        const isRecessedDetail = !isUpperRoofZone && x > leftX + 1 && x < rightX - 1 && depthVal < 0.28 && zFront > zBack + 2;
+        const actualFrontZ = isRecessedDetail ? zFront - 1 : zFront;
+
+        if (!settings.hollow3D || y === 0 || isUpperRoofZone) {
+          // Suelo base y tejado cerrados (o macizo si desactivó hollowing)
+          for (let z = zBack; z <= actualFrontZ; z++) {
+            rawIds[lin(x, y, z)] = z === actualFrontZ ? frontId : wallBlock;
+          }
+        } else {
+          rawIds[lin(x, y, actualFrontZ)] = frontId;
+          if (isRecessedDetail) {
+            // Cerrar marco lateral del hueco de ventana para que no queden agujeros abiertos al interior
+            rawIds[lin(x, y, zFront - 1)] = frontId;
+          }
+          rawIds[lin(x, y, zBack)] = x === leftX ? cornerLeftBlock : x === rightX ? cornerRightBlock : wallBlock;
+        }
+      }
+
+      // 2. Construir paredes laterales izquierda y derecha a lo largo del eje Z
+      for (let z = zBack; z <= zFront; z++) {
+        const isCornerZ = z === zBack || z === zFront;
+        rawIds[lin(leftX, y, z)] = isCornerZ ? cornerLeftBlock : wallBlock;
+        rawIds[lin(rightX, y, z)] = isCornerZ ? cornerRightBlock : wallBlock;
+      }
+    }
+
+    if (settings.hollow3D) {
+      applyTransparencyAwareHollowing(sizeX, sizeY, sizeZ, rawIds, support, settings.internalSupportPillars);
+    }
+
+    return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, false, startTime);
+  }
+
+  // ================= MODO 3: TERRENO / DIORAMA 3D CON ALTURA Y =================
+  if (settings.mode === 'terrain_3d') {
+    const sizeX = w;
+    const sizeZ = h;
+    const maxElevation = Math.max(4, Math.min(128, settings.targetDepth));
+    const sizeY = maxElevation;
+    const rawIds = new Array<string>(sizeX * sizeY * sizeZ).fill('');
+    const support = new Uint8Array(sizeX * sizeY * sizeZ);
+    const lin = (x: number, y: number, z: number) => x + z * sizeX + y * sizeX * sizeZ;
+    const hasAiDepth = Boolean(img.depthMap && img.depthMap.length === w * h);
+
+    for (let z = 0; z < sizeZ; z++) {
+      for (let x = 0; x < sizeX; x++) {
+        const p = z * w + x;
+        const blockId = matchedMain[p];
+        if (!blockId) continue;
+
+        const lum =
+          (img.rgba[p * 4] * 0.299 + img.rgba[p * 4 + 1] * 0.587 + img.rgba[p * 4 + 2] * 0.114) / 255;
+        const hNorm = hasAiDepth ? img.depthMap![p] / 255 : lum;
+        const colHeight = Math.max(1, Math.round(1 + hNorm * (maxElevation - 1)));
+
+        for (let y = 0; y < colHeight; y++) {
+          rawIds[lin(x, y, z)] = y === colHeight - 1 ? blockId : 'minecraft:stone';
+          if (y < colHeight - 2) {
+            support[lin(x, y, z)] = 1;
+          }
+        }
+      }
+    }
+
+    if (settings.hollow3D) {
+      applyTransparencyAwareHollowing(sizeX, sizeY, sizeZ, rawIds, support, settings.internalSupportPillars);
+    }
+
+    return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, true, startTime);
+  }
+
+  // ================= MODO 4: MAP ART / SUELO PLANO 2D =================
   if (settings.mode === 'floor_2d') {
     const sizeX = w;
     const sizeY = 1;
@@ -440,70 +817,7 @@ export function buildVoxelGridFromImage(
     return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, true, startTime);
   }
 
-  if (settings.mode === 'relief_25d') {
-    const sizeX = w;
-    const sizeY = Math.min(384, h);
-    const maxDepth = Math.max(3, Math.min(32, settings.targetDepth));
-    const sizeZ = maxDepth;
-    const rawIds = new Array<string>(sizeX * sizeY * sizeZ).fill('');
-    const support = new Uint8Array(sizeX * sizeY * sizeZ);
-    const lin = (x: number, y: number, z: number) => x + z * sizeX + y * sizeX * sizeZ;
-
-    // Calculamos distancia al borde de silueta para dar volumen orgánico simétrico adelante/atrás
-    const distMap = new Int16Array(w * h);
-    for (let i = 0; i < w * h; i++) {
-      distMap[i] = alphaMask[i] ? 999 : 0;
-    }
-    for (let py = 0; py < h; py++) {
-      for (let px = 0; px < w; px++) {
-        const i = py * w + px;
-        if (!alphaMask[i]) continue;
-        const top = py > 0 ? distMap[(py - 1) * w + px] : 0;
-        const left = px > 0 ? distMap[py * w + (px - 1)] : 0;
-        distMap[i] = Math.min(distMap[i], Math.min(top, left) + 1);
-      }
-    }
-    for (let py = h - 1; py >= 0; py--) {
-      for (let px = w - 1; px >= 0; px--) {
-        const i = py * w + px;
-        if (!alphaMask[i]) continue;
-        const bot = py + 1 < h ? distMap[(py + 1) * w + px] : 0;
-        const right = px + 1 < w ? distMap[py * w + (px + 1)] : 0;
-        distMap[i] = Math.min(distMap[i], Math.min(bot, right) + 1);
-      }
-    }
-
-    const centerZ = Math.floor(sizeZ / 2);
-    for (let py = 0; py < sizeY; py++) {
-      const y = sizeY - 1 - py;
-      for (let x = 0; x < sizeX; x++) {
-        const p = py * w + x;
-        const blockId = matchedMain[p];
-        if (!blockId) continue;
-
-        const lum = (img.rgba[p * 4] * 0.299 + img.rgba[p * 4 + 1] * 0.587 + img.rgba[p * 4 + 2] * 0.114) / 255;
-        const edgeFactor = Math.min(1, distMap[p] / 5);
-        const halfSpan = Math.max(
-          0,
-          Math.min(centerZ, Math.round(((maxDepth - 1) * 0.5) * (0.35 + 0.65 * edgeFactor * (0.45 + 0.55 * lum))))
-        );
-
-        for (let z = centerZ - halfSpan; z <= centerZ + halfSpan; z++) {
-          if (z >= 0 && z < sizeZ) {
-            rawIds[lin(x, y, z)] = blockId;
-          }
-        }
-      }
-    }
-
-    if (settings.hollow3D) {
-      applyTransparencyAwareHollowing(sizeX, sizeY, sizeZ, rawIds, support, settings.internalSupportPillars);
-    }
-
-    return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, false, startTime);
-  }
-
-  // Mural Vertical 2D (o 2 capas si Doble Capa con Cristal Tintado está activo)
+  // ================= MODO 5: MURAL VERTICAL PLANO 2D =================
   const sizeX = w;
   const sizeY = Math.min(384, h);
   const sizeZ = useDoubleGlass ? 2 : 1;
@@ -526,11 +840,6 @@ export function buildVoxelGridFromImage(
   return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, false, startTime);
 }
 
-/**
- * Vaciado consciente de transparencia:
- * Solo elimina bloques interiores cuyos 6 vecinos directos existen y NO son translúcidos.
- * Opcionalmente añade pilares internos económicos para sostener techos internos en Survival.
- */
 export function applyTransparencyAwareHollowing(
   sizeX: number,
   sizeY: number,
@@ -572,7 +881,6 @@ export function applyTransparencyAwareHollowing(
     rawIds[toClear[i]] = '';
   }
 
-  // Pilares internos de adoquín cada 6 bloques bajo techos internos para construir cómodo sin volar
   if (addInternalPillars) {
     for (let z = 2; z < sizeZ - 2; z += 6) {
       for (let x = 2; x < sizeX - 2; x += 6) {
@@ -596,9 +904,6 @@ export function applyTransparencyAwareHollowing(
   }
 }
 
-/**
- * Voxelizador local para archivos .obj / .glb (y salidas .glb de fal-ai/trellis en Fase 2)
- */
 export function buildVoxelGridFromMesh(
   mesh: TriangleMeshPayload,
   settings: VoxelBuildSettings
@@ -611,7 +916,6 @@ export function buildVoxelGridFromMesh(
     return finalizeGrid(1, 1, 1, ['minecraft:stone'], new Uint8Array(1), settings, false, startTime);
   }
 
-  // 1. Calcular Bounding Box de la malla
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
@@ -631,7 +935,6 @@ export function buildVoxelGridFromMesh(
   const spanY = Math.max(1e-4, maxY - minY);
   const spanZ = Math.max(1e-4, maxZ - minZ);
 
-  // Escalamos manteniendo proporción exacta para encajar en la altura deseada (máx 384 bloques)
   const targetH = Math.max(8, Math.min(384, settings.targetHeight));
   const scale = (targetH - 1) / spanY;
   const sizeX = Math.max(4, Math.min(256, Math.ceil(spanX * scale) + 1));
@@ -643,7 +946,6 @@ export function buildVoxelGridFromMesh(
   const support = new Uint8Array(total);
   const lin = (x: number, y: number, z: number) => x + z * sizeX + y * sizeX * sizeZ;
 
-  // Caché rápida RGB cuantizado -> bloque para no recalcular CIEDE2000 millones de veces en mallas densas
   const colorCache = new Map<number, string>();
   const matchColorFast = (r: number, g: number, b: number, seed: number): string => {
     const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
@@ -659,7 +961,6 @@ export function buildVoxelGridFromMesh(
     return matched;
   };
 
-  // 2. Rasterización por muestreo adaptativo baricéntrico de cada triángulo
   for (let t = 0; t < triCount; t++) {
     const p = t * 9;
     const x0 = (mesh.positions[p] - minX) * scale;
@@ -701,7 +1002,6 @@ export function buildVoxelGridFromMesh(
     }
   }
 
-  // Si NO pidió vaciar, rellenamos tramos interiores por scanline X; si pidió vaciar, aplicamos hollowing limpio
   if (!settings.hollow3D) {
     for (let y = 0; y < sizeY; y++) {
       for (let z = 0; z < sizeZ; z++) {
@@ -732,9 +1032,6 @@ export function buildVoxelGridFromMesh(
   return finalizeGrid(sizeX, sizeY, sizeZ, rawIds, support, settings, false, startTime);
 }
 
-/**
- * Intercambia un material por otro en toda la obra ("Reskin" rápido de 1 toque estilo Build It)
- */
 export function applyBlockReskin(
   grid: VoxelGridSerialized,
   fromBlockId: string,
@@ -746,7 +1043,7 @@ export function applyBlockReskin(
 
   const existingToIdx = grid.palette.indexOf(toBlockId);
   const newData = new Uint16Array(grid.data);
-  let newPalette = [...grid.palette];
+  const newPalette = [...grid.palette];
 
   if (existingToIdx === -1) {
     newPalette[fromIdx] = toBlockId;
@@ -758,7 +1055,6 @@ export function applyBlockReskin(
     }
   }
 
-  // Recalcular conteo de materiales
   const counts = new Map<string, number>();
   const supCounts = new Map<string, number>();
   for (let i = 0; i < newData.length; i++) {
