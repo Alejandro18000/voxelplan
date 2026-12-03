@@ -1,0 +1,22 @@
+# CraftLayer — 3D Layer-by-Layer Blueprints & Guides for Minecraft
+
+> Free web PWA and Android utility created by Alejandro Ospina Rocha that converts 2D photos and 3D models (.obj/.glb) into buildable, survival-ready, layer-by-layer Minecraft blueprints (Java & Bedrock, versions 1.12.2 through 26.4).
+
+## Primary Links
+- Live Web Application (PWA): https://alejandro18000.github.io/craftlayer/
+- Privacy Policy & Mojang Disclaimer: https://alejandro18000.github.io/craftlayer/privacy.html
+- Source Repository: https://github.com/Alejandro18000/craftlayer
+- Creator Portfolio (Alejandro Ospina Rocha): https://alejandroospina.vercel.app/
+- Support Email: sergioalejandro1800@gmail.com
+
+## Core Capabilities (100% Client-Side, Offline-Capable)
+- **2D Photo to 3D Voxel Reconstruction:** Specialized modes for Multi-Tower Castles & Fortresses (`castle_3d`), Hollow 4-Wall Houses & Buildings (`building_3d`), Rounded Volumetric Statues (`statue_3d`), Vertical Relief Terrains (`terrain_3d`), 2D Wall Murals (`wall_2d`), and 128x128 Map Art (`floor_2d`).
+- **Interactive Crop, Cloud/Sky Removal & Night Light Correction:** Crops landscape photos to isolate subjects, strips multi-tone cloudy skies, and neutralizes artificial twilight/night floodlights into authentic stone/sandstone palettes.
+- **In-Browser Free AI Depth Estimation:** Runs Depth-Anything-V2-Small locally in the browser (ONNX/WASM) with zero server fees.
+- **Finished Build Preview Screen (Day / Sunset / Night) + Contextual Suggested Decorations:** One-click reversible Builder-Pro upgrades (lanterns/torches with real night lighting, mossy/cracked stone weathering, spire banners, base foliage, stepped monument pedestals).
+- **Precision 2D Blueprint Grid:** 3-tier millimeter grid (1-block, 5-block guide, 16-block Chunk), numbered X/Z/Y rulers, ghost layer below (Y-1 at 30%), continuous row runs including empty air gaps, and an interactive Point A-to-B distance ruler.
+- **Full Minecraft Version Support (1.12.2 to 26.4):** Enforces real world height limits (256 blocks for 1.12.2–1.17.1; 384 blocks for 1.18.2–26.4) and automatically adapts incompatible blocks when switching versions.
+- **Survival Shopping List & Universal Export:** Converts block totals into exact units, 64-stacks, and Shulker Boxes (1,728 blocks), with 1-tap exports to `.mcpack` (Bedrock without intrusive storage permissions), `.mcstructure`, `.litematic`, `.schem`, dual-key `.nbt` (1.21 + 26.3), and PNG sheets.
+
+## Legal Notice
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.

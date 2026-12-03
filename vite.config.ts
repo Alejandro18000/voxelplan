@@ -3,20 +3,19 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
-  // Rutas relativas './' para funcionar tanto en GitHub Pages (/nombre-repo/),
-  // Cloudflare Pages (/) como dentro del paquete nativo Android de Capacitor
   base: './',
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'privacy.html'],
+      includeAssets: ['icon.svg', 'privacy.html', 'llms.txt', 'robots.txt', 'sitemap.xml'],
       manifest: {
-        name: 'VoxelPlan: Planos y Guías para Minecraft',
-        short_name: 'VoxelPlan',
-        description: 'Convierte imágenes y modelos 3D en planos capa por capa para Modo Supervivencia',
-        theme_color: '#0f172a',
-        background_color: '#090d16',
+        name: 'CraftLayer — Planos 3D Capa por Capa para Minecraft',
+        short_name: 'CraftLayer',
+        description:
+          'Convierte imágenes 2D y modelos 3D en planos interactivos capa por capa para Minecraft Survival (Java y Bedrock 1.12.2–26.4).',
+        theme_color: '#eef2f7',
+        background_color: '#eef2f7',
         display: 'standalone',
         orientation: 'any',
         icons: [

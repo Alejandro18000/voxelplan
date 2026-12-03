@@ -1,17 +1,158 @@
 <!doctype html>
-<html lang="es" class="dark">
+<html lang="es" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#090d16" />
+    <meta name="theme-color" content="#eef2f7" />
+    <title>CraftLayer — Planos 3D Capa por Capa para Minecraft | Foto a Bloques Survival</title>
     <meta
       name="description"
-      content="VoxelPlan: Convierte imágenes y modelos 3D en planos interactivos capa por capa para Minecraft Survival. Filtro inteligente de materiales, cálculo en stacks y cajas de Shulker."
+      content="CraftLayer convierte cualquier imagen 2D o modelo 3D (.obj/.glb) en planos interactivos capa por capa para Minecraft Java y Bedrock (1.12.2 a 26.4). Sin mods, gratis, offline, con cálculo en stacks, cajas de Shulker, decorado sugerido y exportación .mcpack y .litematic."
     />
+    <meta
+      name="keywords"
+      content="CraftLayer, planos para Minecraft, imagen a bloques Minecraft, foto a 3D Minecraft, guía capa por capa Minecraft, Minecraft pixel art 3D, map art generator, convertidor .mcpack, .litematic, Minecraft Bedrock Survival sin mods, Alejandro Ospina Rocha"
+    />
+    <meta name="author" content="Alejandro Ospina Rocha" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+
+    <link rel="canonical" href="https://alejandro18000.github.io/craftlayer/" />
+    <link rel="alternate" hreflang="es-CO" href="https://alejandro18000.github.io/craftlayer/?lang=es" />
+    <link rel="alternate" hreflang="es-ES" href="https://alejandro18000.github.io/craftlayer/?lang=es" />
+    <link rel="alternate" hreflang="es-MX" href="https://alejandro18000.github.io/craftlayer/?lang=es" />
+    <link rel="alternate" hreflang="en-US" href="https://alejandro18000.github.io/craftlayer/?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://alejandro18000.github.io/craftlayer/" />
+
+    <!-- Open Graph / Social / SEM Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CraftLayer" />
+    <meta property="og:title" content="CraftLayer — Planos 3D Capa por Capa para Minecraft (Foto a Bloques)" />
+    <meta
+      property="og:description"
+      content="Sube una foto de un castillo, casa o estatua y obtén el plano interactivo capa por capa para Minecraft Survival (1.12.2–26.4), lista en stacks/Shulkers y exportación .mcpack/.litematic."
+    />
+    <meta property="og:url" content="https://alejandro18000.github.io/craftlayer/" />
+    <meta property="og:image" content="https://alejandro18000.github.io/craftlayer/icon.svg" />
+    <meta property="og:locale" content="es_CO" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta property="og:locale:alternate" content="en_US" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CraftLayer — Planos 3D Capa por Capa para Minecraft" />
+    <meta
+      name="twitter:description"
+      content="Convierte fotos en planos 3D capa por capa para Minecraft Java &amp; Bedrock Survival. Gratis, offline y sin mods."
+    />
+
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <title>VoxelPlan — Planos y Guías Capa por Capa para Minecraft</title>
+
+    <!-- Tipografía Editorial de Firma (Alejandro Ospina Rocha Design System) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- GEO (Generative Engine Optimization): Structured Schema.org JSON-LD Graph -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://alejandro18000.github.io/craftlayer/#app",
+            "name": "CraftLayer — Planos 3D Capa por Capa para Minecraft",
+            "alternateName": "CraftLayer",
+            "url": "https://alejandro18000.github.io/craftlayer/",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Web, Android",
+            "inLanguage": ["es", "en"],
+            "isAccessibleForFree": true,
+            "description": "Aplicación web PWA y Android que convierte fotografías 2D y modelos 3D (.obj/.glb) en planos interactivos capa por capa para construir en Minecraft Survival (Java y Bedrock, versiones 1.12.2 a 26.4), con emparejamiento perceptual CIEDE2000, decorado sugerido, cuadrícula milimetrada de distancias y lista de compras en stacks y cajas de Shulker.",
+            "featureList": [
+              "Conversión de foto 2D a escultura 3D, castillo multi-torre 3D, casa 3D, terreno 3D, mural 2D y Map Art 128x128",
+              "Soporte completo de versiones de Minecraft desde 1.12.2 hasta 26.4 con límites de altura 256Y y 384Y",
+              "Motor de color perceptual CIEDE2000 en Web Worker sin bloqueos",
+              "Filtro inteligente de materiales disponibles en Modo Supervivencia con sugerencias de sustitución",
+              "Visor dual sincronizado 2D milimetrado (regla A-B y huecos de aire) + 3D con Día/Atardecer/Noche",
+              "Decorado sugerido contextual en 1 clic (faroles, desgaste medieval, estandartes, vegetación, pedestal)",
+              "Exportación universal a .mcpack, .mcstructure, .litematic, .schem, .nbt dual (1.21+26.3) y PNG"
+            ],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "creator": {
+              "@type": "Person",
+              "@id": "https://alejandroospina.vercel.app/#person",
+              "name": "Alejandro Ospina Rocha",
+              "url": "https://alejandroospina.vercel.app/",
+              "sameAs": [
+                "https://github.com/Alejandro18000",
+                "https://www.linkedin.com/in/sergio-alejandro-ospina"
+              ]
+            }
+          },
+          {
+            "@type": "HowTo",
+            "name": "Cómo convertir una foto en un plano 3D capa por capa para Minecraft",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Escanear y encuadrar tu imagen",
+                "text": "Sube una fotografía 2D o archivo .obj/.glb, recorta el sujeto, selecciona tu versión de Minecraft (1.12.2 a 26.4) y activa la corrección de cielo o luz nocturna."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "Aprobar el resultado final en 3D y decorado sugerido",
+                "text": "Inspecciona en 360° cómo quedará terminada la construcción en Día, Atardecer o Noche y aplica decoraciones sugeridas como faroles, ladrillos musgosos o estandartes."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Construir capa por capa o exportar",
+                "text": "Sigue el plano 2D milimetrado con coordenadas exactas (X, Y, Z), capa fantasma Y-1, regla de distancias y lista de materiales en stacks y cajas de Shulker, o exporta en .mcpack / .litematic."
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "¿CraftLayer funciona en Minecraft Bedrock (Android, Consolas) sin mods ni Litematica?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sí. CraftLayer funciona como segunda pantalla interactiva capa por capa con cuadrícula numerada, coordenadas reales del mundo y además exporta paquetes .mcpack de 1 toque sin requerir permisos peligrosos ni depuración inalámbrica."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Qué versiones de Minecraft soporta CraftLayer?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Soporta desde Minecraft 1.12.2, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.4 y 1.21.4 hasta los Game Drops 26.1, 26.2, 26.3 y 26.4, adaptando automáticamente los bloques disponibles y el límite vertical de 256 o 384 bloques."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "¿Tiene algún costo convertir imágenes a planos 3D?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "El núcleo completo es gratuito y corre 100% en tu dispositivo sin subir tus fotos a servidores externos, incluyendo la IA de profundidad Depth-Anything en el navegador."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
-  <body class="bg-[#090d16] text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

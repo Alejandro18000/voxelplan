@@ -2,10 +2,10 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.voxelplan.architect',
-  appName: 'VoxelPlan',
+  appName: 'CraftLayer',
   webDir: 'dist',
   android: {
-    backgroundColor: '#090d16',
+    backgroundColor: '#eef2f7',
     allowMixedContent: false
   }
 };

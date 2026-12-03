@@ -1,18 +1,19 @@
 export const APP_CONFIG = {
-  appName: 'VoxelPlan',
-  appSubtitleEs: 'Planos y Guías por Capas para Minecraft',
-  appSubtitleEn: 'Layer-by-Layer Blueprints & Guides for Minecraft',
-  version: '1.0.0',
-  developerName: 'VoxelPlan Studio',
-  supportEmail: 'soporte@voxelplan.app',
+  appName: 'CraftLayer',
+  brandMark: 'CL',
+  appSubtitleEs: 'Planos 3D Capa por Capa para Minecraft',
+  appSubtitleEn: '3D Layer-by-Layer Blueprints for Minecraft',
+  version: '2.0.0',
+  developerName: 'Alejandro Ospina Rocha',
+  developerUrl: 'https://alejandroospina.vercel.app/',
+  githubRepoUrl: 'https://github.com/Alejandro18000/craftlayer',
+  canonicalUrl: 'https://alejandro18000.github.io/craftlayer/',
+  supportEmail: 'sergioalejandro1800@gmail.com',
   privacyPolicyUrl: './privacy.html',
-  // Límite seguro para conmutar automáticamente a Canvas 2D en móviles y evitar cierres WebGL
   maxSafe3DVoxels: 150_000,
-  // Rango oficial de altura de mundo Minecraft moderno (-64 a 320 = 384 bloques)
   worldMinY: -64,
   worldMaxY: 320,
   maxWorldHeight: 384,
-  // Fase 2: Endpoint opcional de Cloudflare Worker para fal-ai/trellis ($0.02/gen) y Tripo3D HD ($0.30/gen)
   aiWorkerEndpoint: import.meta.env.VITE_AI_WORKER_URL || '',
   pricing: {
     proLifetimeUsd: 4.49,

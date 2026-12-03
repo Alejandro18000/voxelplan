@@ -1,17 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#090d16"/>
-  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#1e293b" stroke-width="8"/>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A192F"/>
+      <stop offset="100%" stop-color="#060A14"/>
+    </linearGradient>
+    <linearGradient id="sapphireTop" x1="140" y1="100" x2="372" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0B57D0"/>
+    </linearGradient>
+    <linearGradient id="emeraldBase" x1="136" y1="276" x2="376" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bgGrad)"/>
+  <rect x="20" y="20" width="472" height="472" rx="98" stroke="#60A5FA" stroke-opacity="0.28" stroke-width="6"/>
   <!-- Architectural Blueprint Grid -->
-  <path d="M96 160H416M96 256H416M96 352H416M160 96V416M256 96V416M352 96V416" stroke="#1e293b" stroke-width="4" stroke-dasharray="8 8"/>
-  <!-- Isometric Layered Cube Stack (100% Original Vector Brand) -->
-  <!-- Bottom Layer -->
-  <polygon points="256,276 376,336 256,396 136,336" fill="#059669"/>
-  <polygon points="136,336 256,396 256,432 136,372" fill="#047857"/>
-  <polygon points="376,336 256,396 256,432 376,372" fill="#065f46"/>
-  <!-- Middle Blueprint Layer (Cyan Wireframe Slice) -->
-  <polygon points="256,204 376,264 256,324 136,264" fill="#0ea5e9" fill-opacity="0.3" stroke="#38bdf8" stroke-width="8" stroke-linejoin="round"/>
-  <!-- Top Voxel Crown -->
-  <polygon points="256,104 336,144 256,184 176,144" fill="#34d399"/>
-  <polygon points="176,144 256,184 256,236 176,196" fill="#10b981"/>
-  <polygon points="336,144 256,184 256,236 336,196" fill="#059669"/>
+  <path d="M96 160H416M96 256H416M96 352H416M160 96V416M256 96V416M352 96V416" stroke="#94A3B8" stroke-opacity="0.16" stroke-width="3.5" stroke-dasharray="8 8"/>
+  <!-- Bottom Voxel Foundation (Emerald) -->
+  <polygon points="256,282 378,342 256,402 134,342" fill="url(#emeraldBase)"/>
+  <polygon points="134,342 256,402 256,436 134,376" fill="#047857"/>
+  <polygon points="378,342 256,402 256,436 378,376" fill="#065F46"/>
+  <!-- Middle Liquid Glass Layer Slice -->
+  <polygon points="256,208 378,268 256,328 134,268" fill="#60A5FA" fill-opacity="0.28" stroke="#93C5FD" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Top Architectural Crown (Sapphire) -->
+  <polygon points="256,104 342,147 256,190 170,147" fill="url(#sapphireTop)"/>
+  <polygon points="170,147 256,190 256,242 170,199" fill="#0B57D0"/>
+  <polygon points="342,147 256,190 256,242 342,199" fill="#1E3A8A"/>
 </svg>

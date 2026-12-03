@@ -2,8 +2,107 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   CraftLayer — Editorial Executive + True 3-Layer Apple Liquid Glass
+   Basado en el sistema de marca personal de Alejandro Ospina Rocha (2026)
+   - Layer 0: Optical Ambient Light Field (3 orbs + radial 64px grid + micro-grain)
+   - Layer 1: True 3-Layer Apple Liquid Glass (Frosted Saturation + 135° Specular Rim)
+   - Layer 2: Dual Theme (Luminous Alabaster Light / Apple Pro Obsidian Dark)
+   - Layer 3: Instrument Serif + Plus Jakarta Sans + JetBrains Mono
+   ========================================================================== */
+
 :root {
+  color-scheme: light;
+
+  /* Light Mode: Luminous Alabaster + Sapphire Optical Field */
+  --bg-base: #eef2f7;
+  --text-primary: #0a1426;
+  --text-secondary: #2c3b52;
+  --text-muted: #5b6b82;
+  --hairline: rgba(10, 20, 38, 0.12);
+  --hairline-strong: rgba(10, 20, 38, 0.22);
+
+  /* Brand Accent */
+  --ink-solid: #0a192f;
+  --ink-solid-hover: #142c4f;
+  --ink-on-solid: #f8fafc;
+  --accent: #0b57d0;
+  --accent-soft: rgba(11, 87, 208, 0.11);
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.12);
+
+  /* True Apple Liquid Glass Tokens (Light) */
+  --glass-bg: rgba(255, 255, 255, 0.56);
+  --glass-bg-hover: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(255, 255, 255, 0.78);
+  --glass-sub: rgba(241, 245, 249, 0.72);
+  --glass-rim: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.4) 28%,
+    rgba(255, 255, 255, 0.1) 54%,
+    rgba(186, 230, 253, 0.45) 82%,
+    rgba(255, 255, 255, 0.8) 100%
+  );
+  --glass-shadow:
+    0 20px 50px -16px rgba(10, 25, 47, 0.13),
+    0 4px 16px -4px rgba(10, 25, 47, 0.06),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(10, 25, 47, 0.05);
+
+  /* Ambient Orbs (Light) */
+  --orb-1: radial-gradient(circle, rgba(37, 99, 235, 0.28) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 72%);
+  --orb-2: radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(14, 165, 233, 0.12) 48%, transparent 72%);
+  --orb-3: radial-gradient(circle, rgba(245, 158, 11, 0.16) 0%, rgba(251, 191, 36, 0.06) 45%, transparent 72%);
+  --grid-line: rgba(10, 25, 47, 0.038);
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-theme="dark"] {
   color-scheme: dark;
+
+  /* Dark Mode: Apple Pro Obsidian + Luminous Sapphire Glass */
+  --bg-base: #060a14;
+  --text-primary: #f4f7fb;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8a9bb3;
+  --hairline: rgba(226, 232, 240, 0.12);
+  --hairline-strong: rgba(226, 232, 240, 0.24);
+
+  --ink-solid: #f4f7fb;
+  --ink-solid-hover: #ffffff;
+  --ink-on-solid: #060a14;
+  --accent: #60a5fa;
+  --accent-soft: rgba(96, 165, 250, 0.16);
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.16);
+
+  --glass-bg: rgba(17, 26, 46, 0.56);
+  --glass-bg-hover: rgba(24, 37, 64, 0.7);
+  --glass-bg-strong: rgba(15, 23, 42, 0.82);
+  --glass-sub: rgba(10, 16, 30, 0.72);
+  --glass-rim: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(148, 163, 184, 0.16) 30%,
+    rgba(255, 255, 255, 0.03) 55%,
+    rgba(56, 189, 248, 0.28) 84%,
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  --glass-shadow:
+    0 24px 60px -16px rgba(0, 0, 0, 0.65),
+    0 6px 20px -4px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+
+  --orb-1: radial-gradient(circle, rgba(37, 99, 235, 0.36) 0%, rgba(14, 165, 233, 0.16) 45%, transparent 72%);
+  --orb-2: radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(99, 102, 241, 0.16) 48%, transparent 72%);
+  --orb-3: radial-gradient(circle, rgba(245, 158, 11, 0.12) 0%, rgba(168, 85, 247, 0.08) 45%, transparent 72%);
+  --grid-line: rgba(255, 255, 255, 0.036);
 }
 
 * {
@@ -11,29 +110,214 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body,
 #root {
   min-height: 100%;
-  background-color: #090d16;
-  color: #f1f5f9;
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* Barras de desplazamiento discretas estilo estudio CAD */
+.font-editorial {
+  font-family: var(--font-serif);
+  letter-spacing: -0.01em;
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+}
+
+/* ==========================================================================
+   LAYER 0: Optical Ambient Canvas (Orbs + 64px Radial Grid + Micro-Grain)
+   ========================================================================== */
+.ambient-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+  will-change: transform;
+}
+
+.orb-sapphire {
+  width: 68vw;
+  height: 68vw;
+  max-width: 860px;
+  max-height: 860px;
+  top: -18vw;
+  right: -12vw;
+  background: var(--orb-1);
+  animation: driftA 22s ease-in-out infinite alternate;
+}
+
+.orb-glacial {
+  width: 58vw;
+  height: 58vw;
+  max-width: 760px;
+  max-height: 760px;
+  top: 32vh;
+  left: -18vw;
+  background: var(--orb-2);
+  animation: driftB 26s ease-in-out infinite alternate;
+}
+
+.orb-champagne {
+  width: 52vw;
+  height: 52vw;
+  max-width: 680px;
+  max-height: 680px;
+  bottom: -16vw;
+  right: 8vw;
+  background: var(--orb-3);
+  animation: driftA 28s ease-in-out infinite alternate-reverse;
+}
+
+.ambient-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 100%);
+}
+
+.ambient-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes driftA {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-3%, 4%, 0) scale(1.06); }
+}
+
+@keyframes driftB {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(4%, -3%, 0) scale(1.07); }
+}
+
+/* ==========================================================================
+   LAYER 1: True 3-Layer Apple Liquid Glass Material
+   ========================================================================== */
+.liquid-glass {
+  position: relative;
+  background: var(--glass-bg);
+  backdrop-filter: blur(26px) saturate(200%);
+  -webkit-backdrop-filter: blur(26px) saturate(200%);
+  box-shadow: var(--glass-shadow);
+  isolation: isolate;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: var(--glass-rim);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.liquid-glass-strong {
+  background: var(--glass-bg-strong);
+}
+
+.glass-sub {
+  background: var(--glass-sub);
+  border: 1px solid var(--hairline);
+}
+
+.glass-control {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--hairline);
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+}
+
+.glass-control:hover {
+  background: var(--glass-bg-hover);
+  border-color: var(--hairline-strong);
+}
+
+.btn-ink-solid {
+  background: var(--ink-solid);
+  color: var(--ink-on-solid);
+  transition: transform 0.18s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn-ink-solid:hover {
+  background: var(--ink-solid-hover);
+  transform: translateY(-1px);
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0b57d0 0%, #059669 100%);
+  color: #ffffff;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 20px -6px rgba(11, 87, 208, 0.45);
+}
+
+/* Adaptación limpia de tarjetas internas para que luzcan nítidas en Modo Claro sin romper el lienzo CAD */
+[data-theme="light"] .theme-panel {
+  background: var(--glass-bg);
+  color: var(--text-primary);
+  border-color: var(--hairline);
+}
+
+[data-theme="dark"] .theme-panel {
+  background: var(--glass-bg);
+  color: var(--text-primary);
+  border-color: var(--hairline);
+}
+
+/* Barras de desplazamiento sutiles */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: rgba(100, 116, 139, 0.35);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: rgba(100, 116, 139, 0.55);
 }
